@@ -1,0 +1,1748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Japanese Castle - Tenshu-kaku</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;700&display=swap');
+        
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            overflow: hidden;
+            background: #0a0a0f;
+            font-family: 'Noto Serif JP', serif;
+        }
+        
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+        
+        /* Letterbox bars */
+        .letterbox-top, .letterbox-bottom {
+            position: fixed;
+            left: 0;
+            width: 100%;
+            height: 12.5%;
+            background: #000;
+            z-index: 100;
+            pointer-events: none;
+        }
+        
+        .letterbox-top { top: 0; }
+        .letterbox-bottom { bottom: 0; }
+        
+        /* Progress bar */
+        #progress-container {
+            position: fixed;
+            bottom: 15%;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 300px;
+            height: 4px;
+            background: rgba(255, 215, 0, 0.2);
+            border-radius: 2px;
+            z-index: 101;
+            overflow: hidden;
+        }
+        
+        #progress-bar {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #ffd700, #ffaa00);
+            border-radius: 2px;
+            transition: width 0.3s ease;
+        }
+        
+        /* Caption */
+        #caption {
+            position: fixed;
+            bottom: 10%;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #ffd700;
+            font-size: 1.2rem;
+            text-shadow: 0 0 10px rgba(255, 215, 0, 0.8);
+            opacity: 0;
+            transition: opacity 0.8s ease;
+            z-index: 101;
+            text-align: center;
+            letter-spacing: 0.2em;
+        }
+        
+        #caption.visible { opacity: 1; }
+        
+        /* Controls panel */
+        #controls {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            z-index: 102;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        
+        .btn {
+            padding: 10px 20px;
+            background: rgba(20, 15, 10, 0.85);
+            border: 1px solid #8b7355;
+            color: #d4af37;
+            font-family: 'Noto Serif JP', serif;
+            font-size: 0.85rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            letter-spacing: 0.1em;
+        }
+        
+        .btn:hover {
+            background: rgba(40, 30, 20, 0.9);
+            border-color: #ffd700;
+            box-shadow: 0 0 15px rgba(255, 215, 0, 0.3);
+        }
+        
+        .btn.active {
+            background: rgba(255, 215, 0, 0.2);
+            border-color: #ffd700;
+        }
+        
+        /* Season indicator */
+        #season-indicator {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 102;
+            padding: 15px 25px;
+            background: rgba(20, 15, 10, 0.85);
+            border: 1px solid #8b7355;
+            color: #d4af37;
+            font-size: 1rem;
+            letter-spacing: 0.15em;
+        }
+        
+        /* Loading */
+        #loading {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #0a0a0f;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            flex-direction: column;
+            gap: 20px;
+        }
+        
+        #loading h1 {
+            color: #d4af37;
+            font-size: 2rem;
+            letter-spacing: 0.3em;
+        }
+        
+        #loading-bar {
+            width: 300px;
+            height: 3px;
+            background: rgba(255, 215, 0, 0.2);
+            border-radius: 2px;
+            overflow: hidden;
+        }
+        
+        #loading-progress {
+            height: 100%;
+            width: 0%;
+            background: #ffd700;
+            transition: width 0.3s ease;
+        }
+        
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+    <div id="loading">
+        <h1>天守閣</h1>
+        <div id="loading-bar">
+            <div id="loading-progress"></div>
+        </div>
+    </div>
+    
+    <div id="canvas-container"></div>
+    
+    <div class="letterbox-top"></div>
+    <div class="letterbox-bottom"></div>
+    
+    <div id="progress-container">
+        <div id="progress-bar"></div>
+    </div>
+    
+    <div id="caption"></div>
+    
+    <div id="season-indicator">春 SPRING</div>
+    
+    <div id="controls">
+        <button class="btn" id="btn-spring">春 Spring</button>
+        <button class="btn" id="btn-summer">夏 Summer</button>
+        <button class="btn" id="btn-autumn">秋 Autumn</button>
+        <button class="btn" id="btn-winter">冬 Winter</button>
+        <button class="btn" id="btn-cinema">🎬 Cinema Mode</button>
+        <button class="btn" id="btn-reset">↺ Reset View</button>
+    </div>
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+        import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+        import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
+        import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
+
+        // ============ CONFIGURATION ============
+        const CONFIG = {
+            pixelRatio: Math.min(window.devicePixelRatio, 1.5),
+            shadowMapSize: 2048,
+            maxLights: 8,
+            targetFPS: 60
+        };
+
+        // ============ SEASONAL COLORS ============
+        const SEASONS = {
+            spring: {
+                name: '春 SPRING',
+                skyTop: new THREE.Color(0x87ceeb),
+                skyBottom: new THREE.Color(0xffb7c5),
+                fog: new THREE.Color(0xffe4ec),
+                ground: new THREE.Color(0x3d5c3d),
+                water: new THREE.Color(0x4a7c7c),
+                foliage: new THREE.Color(0xffb7c5),
+                trunk: new THREE.Color(0x4a3728),
+                particle: new THREE.Color(0xffc0cb),
+                particleCount: 200,
+                ambient: 0xffffff,
+                ambientIntensity: 0.6,
+                fogDensity: 0.015
+            },
+            summer: {
+                name: '夏 SUMMER',
+                skyTop: new THREE.Color(0x1e90ff),
+                skyBottom: new THREE.Color(0x87ceeb),
+                fog: new THREE.Color(0xe8f4f8),
+                ground: new THREE.Color(0x2d5a2d),
+                water: new THREE.Color(0x2d6a6a),
+                foliage: new THREE.Color(0x228b22),
+                trunk: new THREE.Color(0x4a3728),
+                particle: new THREE.Color(0xffff88),
+                particleCount: 80,
+                ambient: 0xfffacd,
+                ambientIntensity: 0.7,
+                fogDensity: 0.008
+            },
+            autumn: {
+                name: '秋 AUTUMN',
+                skyTop: new THREE.Color(0xcd853f),
+                skyBottom: new THREE.Color(0xdeb887),
+                fog: new THREE.Color(0xd2b48c),
+                ground: new THREE.Color(0x8b6914),
+                water: new THREE.Color(0x5c4033),
+                foliage: new THREE.Color(0xff6600),
+                trunk: new THREE.Color(0x3d2817),
+                particle: new THREE.Color(0xff4500),
+                particleCount: 150,
+                ambient: 0xffd700,
+                ambientIntensity: 0.5,
+                fogDensity: 0.012
+            },
+            winter: {
+                name: '冬 WINTER',
+                skyTop: new THREE.Color(0xb0c4de),
+                skyBottom: new THREE.Color(0xe8e8e8),
+                fog: new THREE.Color(0xf0f0f0),
+                ground: new THREE.Color(0xf5f5f5),
+                water: new THREE.Color(0xa0b0c0),
+                foliage: new THREE.Color(0xf0f8ff),
+                trunk: new THREE.Color(0x3a3a3a),
+                particle: new THREE.Color(0xffffff),
+                particleCount: 300,
+                ambient: 0xc0d8e8,
+                ambientIntensity: 0.4,
+                fogDensity: 0.02
+            }
+        };
+
+        // ============ CINEMATIC SHOTS ============
+        const CINEMATIC_SHOTS = [
+            { name: 'ishigaki', caption: '石垣 - Ishigaki Stone Base', duration: 8000 },
+            { name: 'keep', caption: '天守 - Main Keep', duration: 8000 },
+            { name: 'shachihoko', caption: '鯱鉾 - Shachihoko Finials', duration: 6000 },
+            { name: 'blossoms', caption: '桜 - Cherry Blossoms', duration: 7000 },
+            { name: 'moat', caption: '堀 - Castle Moat', duration: 7000 },
+            { name: 'wide', caption: '全景 - Overview', duration: 10000 }
+        ];
+
+        // ============ GLOBAL STATE ============
+        let scene, camera, renderer, composer, controls;
+        let currentSeason = 'spring';
+        let targetSeason = 'spring';
+        let seasonTransition = 1;
+        let isCinematicMode = false;
+        let cinematicIndex = 0;
+        let cinematicProgress = 0;
+        let cinematicStartTime = 0;
+        let clock = new THREE.Clock();
+        let lanternFrame = 0;
+        let fireflyFrame = 0;
+
+        // Scene objects
+        let castle, moat, bridge, torii, trees = [];
+        let koiFish = [], lilyPads = [];
+        let particles = [];
+        let lanterns = [];
+        let fireflies = [];
+
+        // Materials
+        let materials = {};
+        let mergedGeometries = [];
+
+        // ============ INITIALIZATION ============
+        async function init() {
+            try {
+                updateLoadingProgress(10);
+
+                // Scene
+                scene = new THREE.Scene();
+                scene.fog = new THREE.FogExp2(SEASONS.spring.fog, SEASONS.spring.fogDensity);
+
+                // Camera
+                camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+                camera.position.set(80, 50, 80);
+
+                // Renderer
+                renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                renderer.setPixelRatio(CONFIG.pixelRatio);
+                renderer.shadowMap.enabled = true;
+                renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                renderer.toneMappingExposure = 1.2;
+                document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+                updateLoadingProgress(20);
+
+                // Controls
+                controls = new OrbitControls(camera, renderer.domElement);
+                controls.enableDamping = true;
+                controls.dampingFactor = 0.05;
+                controls.maxPolarAngle = Math.PI / 2 - 0.1;
+                controls.minDistance = 20;
+                controls.maxDistance = 150;
+                controls.target.set(0, 15, 0);
+
+                // Lighting
+                setupLighting();
+
+                updateLoadingProgress(30);
+
+                // Create materials
+                createMaterials();
+
+                // Create scene elements
+                createGround();
+                updateLoadingProgress(40);
+
+                createCastle();
+                updateLoadingProgress(60);
+
+                createMoat();
+                createBridge();
+                createTorii();
+                updateLoadingProgress(70);
+
+                createCherryTrees();
+                updateLoadingProgress(80);
+
+                createParticles();
+
+                // Post-processing
+                setupPostProcessing();
+
+                updateLoadingProgress(90);
+
+                // Event listeners
+                setupEventListeners();
+
+                // Merge geometries for performance
+                mergeCastleGeometry();
+
+                updateLoadingProgress(100);
+
+                // Hide loading
+                setTimeout(() => {
+                    document.getElementById('loading').classList.add('hidden');
+                }, 300);
+
+                // Start animation
+                animate();
+            } catch (error) {
+                console.error('Initialization error:', error);
+                document.getElementById('loading').innerHTML = `
+                    <h1 style="color: #ff4444;">Error loading Three.js</h1>
+                    <p style="color: #ccc;">Please check your internet connection and try again.</p>
+                    <p style="color: #888; font-size: 0.8rem;">${error.message}</p>
+                `;
+            }
+        }
+
+        function updateLoadingProgress(percent) {
+            document.getElementById('loading-progress').style.width = percent + '%';
+        }
+
+        // ============ LIGHTING ============
+        function setupLighting() {
+            // Ambient light
+            const ambient = new THREE.AmbientLight(SEASONS.spring.ambient, SEASONS.spring.ambientIntensity);
+            ambient.name = 'ambient';
+            scene.add(ambient);
+
+            // Main directional light (sun)
+            const sun = new THREE.DirectionalLight(0xfffacd, 1.2);
+            sun.position.set(50, 80, 30);
+            sun.castShadow = true;
+            sun.shadow.mapSize.width = CONFIG.shadowMapSize;
+            sun.shadow.mapSize.height = CONFIG.shadowMapSize;
+            sun.shadow.camera.near = 0.5;
+            sun.shadow.camera.far = 200;
+            sun.shadow.camera.left = -60;
+            sun.shadow.camera.right = 60;
+            sun.shadow.camera.top = 60;
+            sun.shadow.camera.bottom = -60;
+            sun.shadow.bias = -0.0001;
+            scene.add(sun);
+
+            // Fill light
+            const fill = new THREE.DirectionalLight(0x8888ff, 0.3);
+            fill.position.set(-30, 40, -30);
+            scene.add(fill);
+
+            // Hemisphere light
+            const hemi = new THREE.HemisphereLight(0x87ceeb, 0x3d5c3d, 0.4);
+            scene.add(hemi);
+        }
+
+        // ============ MATERIALS ============
+        function createMaterials() {
+            // Stone material (ishigaki)
+            materials.stone = new THREE.MeshStandardMaterial({
+                color: 0x5a5a5a,
+                roughness: 0.9,
+                metalness: 0.1
+            });
+
+            // Dark stone
+            materials.darkStone = new THREE.MeshStandardMaterial({
+                color: 0x3a3a3a,
+                roughness: 0.95,
+                metalness: 0.05
+            });
+
+            // Wood material
+            materials.wood = new THREE.MeshStandardMaterial({
+                color: 0x4a3728,
+                roughness: 0.8,
+                metalness: 0.0
+            });
+
+            // Gold material
+            materials.gold = new THREE.MeshStandardMaterial({
+                color: 0xffd700,
+                roughness: 0.3,
+                metalness: 0.8,
+                emissive: 0xffa500,
+                emissiveIntensity: 0.2
+            });
+
+            // Roof material (shingled)
+            materials.roof = new THREE.MeshStandardMaterial({
+                color: 0x2a2a2a,
+                roughness: 0.7,
+                metalness: 0.2
+            });
+
+            // White wall material
+            materials.wall = new THREE.MeshStandardMaterial({
+                color: 0xf5f5f0,
+                roughness: 0.6,
+                metalness: 0.0
+            });
+
+            // Water material
+            materials.water = new THREE.MeshStandardMaterial({
+                color: SEASONS.spring.water,
+                roughness: 0.1,
+                metalness: 0.3,
+                transparent: true,
+                opacity: 0.8
+            });
+
+            // Foliage material
+            materials.foliage = new THREE.MeshStandardMaterial({
+                color: SEASONS.spring.foliage,
+                roughness: 0.8,
+                metalness: 0.0,
+                side: THREE.DoubleSide
+            });
+
+            // Trunk material
+            materials.trunk = new THREE.MeshStandardMaterial({
+                color: SEASONS.spring.trunk,
+                roughness: 0.9,
+                metalness: 0.0
+            });
+
+            // Lantern paper
+            materials.lanternPaper = new THREE.MeshStandardMaterial({
+                color: 0xfffacd,
+                emissive: 0xffaa00,
+                emissiveIntensity: 0.5,
+                transparent: true,
+                opacity: 0.9
+            });
+
+            // Torii red
+            materials.toriiRed = new THREE.MeshStandardMaterial({
+                color: 0xcc0000,
+                roughness: 0.6,
+                metalness: 0.1
+            });
+        }
+
+        // ============ GROUND ============
+        function createGround() {
+            // Main ground
+            const groundGeo = new THREE.CircleGeometry(120, 64);
+            const ground = new THREE.Mesh(groundGeo, materials.wall);
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            ground.name = 'ground';
+            scene.add(ground);
+
+            // Castle platform (ishigaki base)
+            const platformGroup = new THREE.Group();
+            platformGroup.name = 'platform';
+
+            // Create tapered ishigaki base
+            const baseLayers = 5;
+            for (let i = 0; i < baseLayers; i++) {
+                const radius = 28 - i * 1.5;
+                const height = 1.2;
+                const layerGeo = new THREE.CylinderGeometry(radius, radius + 0.5, height, 32);
+                const layer = new THREE.Mesh(layerGeo, materials.stone);
+                layer.position.y = i * height + height / 2;
+                layer.castShadow = true;
+                layer.receiveShadow = true;
+                platformGroup.add(layer);
+
+                // Add stone texture details
+                for (let j = 0; j < 20; j++) {
+                    const stoneGeo = new THREE.BoxGeometry(
+                        1 + Math.random() * 2,
+                        0.3 + Math.random() * 0.5,
+                        0.8 + Math.random() * 1.5
+                    );
+                    const stone = new THREE.Mesh(stoneGeo, materials.darkStone);
+                    const angle = (j / 20) * Math.PI * 2 + Math.random() * 0.3;
+                    stone.position.set(
+                        Math.cos(angle) * (radius - 0.5),
+                        i * height + height / 2 + 0.3,
+                        Math.sin(angle) * (radius - 0.5)
+                    );
+                    stone.rotation.y = angle + Math.random() * 0.5;
+                    stone.castShadow = true;
+                    platformGroup.add(stone);
+                }
+            }
+
+            scene.add(platformGroup);
+        }
+
+        // ============ CASTLE ============
+        function createCastle() {
+            castle = new THREE.Group();
+            castle.name = 'castle';
+
+            // Main keep tiers (5 tiers)
+            const tiers = 5;
+            let currentWidth = 22;
+            let currentHeight = 0;
+
+            for (let t = 0; t < tiers; t++) {
+                const tierHeight = 8 - t * 0.8;
+                const tierWidth = currentWidth - t * 3;
+                
+                // Create tier
+                const tierGroup = createCastleTier(tierWidth, tierHeight, t);
+                tierGroup.position.y = currentHeight;
+                castle.add(tierGroup);
+
+                currentHeight += tierHeight;
+
+                // Corner turrets for lower tiers
+                if (t < 3) {
+                    const turretCount = 4 - t;
+                    for (let i = 0; i < turretCount; i++) {
+                        const angle = (i / turretCount) * Math.PI * 2;
+                        const turret = createTurret(2, 4 - t * 0.5);
+                        turret.position.set(
+                            Math.cos(angle) * (tierWidth / 2 + 1),
+                            currentHeight - tierHeight,
+                            Math.sin(angle) * (tierWidth / 2 + 1)
+                        );
+                        castle.add(turret);
+                    }
+                }
+            }
+
+            // Add shachihoko finials
+            const shachihoko1 = createShachihoko();
+            shachihoko1.position.set(5, currentHeight + 2, 0);
+            castle.add(shachihoko1);
+
+            const shachihoko2 = createShachihoko();
+            shachihoko2.scale.x = -1;
+            shachihoko2.position.set(-5, currentHeight + 2, 0);
+            castle.add(shachihoko2);
+
+            // Add Otemon (gate)
+            const gate = createGate();
+            gate.position.set(0, 0, 26);
+            castle.add(gate);
+
+            // Add lanterns
+            for (let i = 0; i < 6; i++) {
+                const angle = (i / 6) * Math.PI * 2;
+                const lantern = createLantern();
+                lantern.position.set(
+                    Math.cos(angle) * 25,
+                    3,
+                    Math.sin(angle) * 25
+                );
+                castle.add(lantern);
+                lanterns.push(lantern);
+            }
+
+            scene.add(castle);
+        }
+
+        function createCastleTier(width, height, tierIndex) {
+            const group = new THREE.Group();
+
+            // Main structure
+            const bodyGeo = new THREE.BoxGeometry(width, height, width);
+            const body = new THREE.Mesh(bodyGeo, materials.wall);
+            body.position.y = height / 2;
+            body.castShadow = true;
+            body.receiveShadow = true;
+            group.add(body);
+
+            // Irimoya roof
+            const roof = createIrimoyaRoof(width + 4, 4, width + 4);
+            roof.position.y = height + 2;
+            group.add(roof);
+
+            // Windows (-arched)
+            const windowCount = Math.floor(width / 3);
+            for (let i = 0; i < windowCount; i++) {
+                const windowMesh = createWindow(1.5, 2.5);
+                const xPos = (i - (windowCount - 1) / 2) * 3;
+                windowMesh.position.set(xPos, height * 0.6, width / 2 + 0.1);
+                group.add(windowMesh);
+
+                // Back side
+                const windowBack = windowMesh.clone();
+                windowBack.position.z = -width / 2 - 0.1;
+                windowBack.rotation.y = Math.PI;
+                group.add(windowBack);
+            }
+
+            // Chidori-hafu gables
+            const hafuGeo = createChidoriHafu(width + 5);
+            const hafuMesh = new THREE.Mesh(hafuGeo, materials.roof);
+            hafuMesh.position.y = height + 3.5;
+            hafuMesh.position.z = width / 2 + 2;
+            group.add(hafuMesh);
+
+            const hafuBack = hafuMesh.clone();
+            hafuBack.position.z = -width / 2 - 2;
+            hafuBack.rotation.y = Math.PI;
+            group.add(hafuBack);
+
+            // Gold eave trim
+            const eaveGeo = new THREE.BoxGeometry(width + 6, 0.3, width + 6);
+            const eave = new THREE.Mesh(eaveGeo, materials.gold);
+            eave.position.y = height + 1.5;
+            group.add(eave);
+
+            return group;
+        }
+
+        function createIrimoyaRoof(width, height, depth) {
+            const group = new THREE.Group();
+
+            // Main roof slopes (curved)
+            const slopeShape = new THREE.Shape();
+            slopeShape.moveTo(-width / 2, 0);
+            slopeShape.quadraticCurveTo(0, height * 0.3, 0, height);
+            slopeShape.quadraticCurveTo(0, height * 0.3, width / 2, 0);
+            slopeShape.lineTo(-width / 2, 0);
+
+            const extrudeSettings = {
+                depth: depth,
+                bevelEnabled: false
+            };
+
+            const roofGeo = new THREE.ExtrudeGeometry(slopeShape, extrudeSettings);
+            roofGeo.rotateX(Math.PI / 2);
+            roofGeo.translate(0, 0, depth / 2);
+
+            const roof = new THREE.Mesh(roofGeo, materials.roof);
+            roof.castShadow = true;
+            group.add(roof);
+
+            // Ridge
+            const ridgeGeo = new THREE.CylinderGeometry(0.3, 0.3, width * 1.1, 8);
+            const ridge = new THREE.Mesh(ridgeGeo, materials.gold);
+            ridge.rotation.z = Math.PI / 2;
+            ridge.position.y = height;
+            group.add(ridge);
+
+            return group;
+        }
+
+        function createChidoriHafu(width) {
+            const shape = new THREE.Shape();
+            shape.moveTo(-width / 2, 0);
+            shape.quadraticCurveTo(-width / 4, 2, 0, 3);
+            shape.quadraticCurveTo(width / 4, 2, width / 2, 0);
+            shape.lineTo(-width / 2, 0);
+
+            const extrudeSettings = {
+                depth: 0.5,
+                bevelEnabled: false
+            };
+
+            return new THREE.ExtrudeGeometry(shape, extrudeSettings);
+        }
+
+        function createTurret(radius, height) {
+            const group = new THREE.Group();
+
+            // Cylindrical base
+            const baseGeo = new THREE.CylinderGeometry(radius * 0.8, radius, height, 8);
+            const base = new THREE.Mesh(baseGeo, materials.wall);
+            base.position.y = height / 2;
+            base.castShadow = true;
+            group.add(base);
+
+            // Conical roof
+            const roofGeo = new THREE.ConeGeometry(radius * 1.3, height * 0.6, 8);
+            const roof = new THREE.Mesh(roofGeo, materials.roof);
+            roof.position.y = height + height * 0.3;
+            roof.castShadow = true;
+            group.add(roof);
+
+            // Gold cap
+            const capGeo = new THREE.SphereGeometry(0.4, 8, 8);
+            const cap = new THREE.Mesh(capGeo, materials.gold);
+            cap.position.y = height + height * 0.6 + 0.3;
+            group.add(cap);
+
+            return group;
+        }
+
+        function createShachihoko() {
+            const group = new THREE.Group();
+
+            // Body (stylized dolphin/tiger fish)
+            const bodyGeo = new THREE.ConeGeometry(1.5, 4, 8);
+            const body = new THREE.Mesh(bodyGeo, materials.gold);
+            body.rotation.z = Math.PI / 2;
+            body.position.y = 1;
+            group.add(body);
+
+            // Tail
+            const tailGeo = new THREE.ConeGeometry(0.8, 2, 4);
+            const tail = new THREE.Mesh(tailGeo, materials.gold);
+            tail.position.set(-2.5, 1, 0);
+            tail.rotation.z = -Math.PI / 2;
+            group.add(tail);
+
+            // Head
+            const headGeo = new THREE.SphereGeometry(0.8, 8, 8);
+            const head = new THREE.Mesh(headGeo, materials.gold);
+            head.position.set(2, 1.5, 0);
+            group.add(head);
+
+            return group;
+        }
+
+        function createWindow(width, height) {
+            const group = new THREE.Group();
+
+            // Frame
+            const frameGeo = new THREE.BoxGeometry(width + 0.2, height + 0.2, 0.3);
+            const frame = new THREE.Mesh(frameGeo, materials.darkStone);
+            group.add(frame);
+
+            // Opening (arched)
+            const openingShape = new THREE.Shape();
+            openingShape.moveTo(-width / 2, 0);
+            openingShape.lineTo(-width / 2, height - width / 2);
+            openingShape.arc(0, width / 2, width / 2, Math.PI, 0, true);
+            openingShape.lineTo(width / 2, 0);
+            openingShape.lineTo(-width / 2, 0);
+
+            const openingGeo = new THREE.ShapeGeometry(openingShape);
+            const openingMat = new THREE.MeshBasicMaterial({ color: 0x1a1a2e });
+            const opening = new THREE.Mesh(openingGeo, openingMat);
+            opening.position.z = 0.2;
+            group.add(opening);
+
+            return group;
+        }
+
+        function createGate() {
+            const group = new THREE.Group();
+            group.name = 'otemon';
+
+            // Gate posts
+            const postGeo = new THREE.BoxGeometry(2, 8, 2);
+            const post1 = new THREE.Mesh(postGeo, materials.wood);
+            post1.position.set(-5, 4, 0);
+            post1.castShadow = true;
+            group.add(post1);
+
+            const post2 = new THREE.Mesh(postGeo, materials.wood);
+            post2.position.set(5, 4, 0);
+            post2.castShadow = true;
+            group.add(post2);
+
+            // Lintel
+            const lintelGeo = new THREE.BoxGeometry(14, 2, 2);
+            const lintel = new THREE.Mesh(lintelGeo, materials.wood);
+            lintel.position.set(0, 9, 0);
+            lintel.castShadow = true;
+            group.add(lintel);
+
+            // Upper chamber
+            const chamberGeo = new THREE.BoxGeometry(10, 4, 8);
+            const chamber = new THREE.Mesh(chamberGeo, materials.wood);
+            chamber.position.set(0, 12, 0);
+            chamber.castShadow = true;
+            group.add(chamber);
+
+            // Small roof
+            const roofGeo = new THREE.BoxGeometry(12, 1, 10);
+            const roof = new THREE.Mesh(roofGeo, materials.roof);
+            roof.position.set(0, 14.5, 0);
+            roof.castShadow = true;
+            group.add(roof);
+
+            return group;
+        }
+
+        function createLantern() {
+            const group = new THREE.Group();
+            group.name = 'lantern';
+
+            // Post
+            const postGeo = new THREE.CylinderGeometry(0.2, 0.3, 4, 8);
+            const post = new THREE.Mesh(postGeo, materials.wood);
+            post.position.y = 2;
+            post.castShadow = true;
+            group.add(post);
+
+            // Light chamber
+            const chamberGeo = new THREE.BoxGeometry(1.2, 1.2, 1.2);
+            const chamber = new THREE.Mesh(chamberGeo, materials.lanternPaper);
+            chamber.position.y = 4.5;
+            group.add(chamber);
+
+            // Roof
+            const roofGeo = new THREE.ConeGeometry(1, 0.8, 4);
+            const roof = new THREE.Mesh(roofGeo, materials.roof);
+            roof.position.y = 5.5;
+            roof.rotation.y = Math.PI / 4;
+            group.add(roof);
+
+            // Point light
+            const light = new THREE.PointLight(0xffaa00, 0.5, 15);
+            light.position.y = 4.5;
+            group.add(light);
+
+            return group;
+        }
+
+        // ============ MOAT ============
+        function createMoat() {
+            moat = new THREE.Group();
+            moat.name = 'moat';
+
+            // Water plane
+            const waterGeo = new THREE.PlaneGeometry(100, 100, 32, 32);
+            const water = new THREE.Mesh(waterGeo, materials.water);
+            water.rotation.x = -Math.PI / 2;
+            water.position.y = -0.5;
+            water.receiveShadow = true;
+            water.name = 'water';
+            moat.add(water);
+
+            // Moat walls
+            const wallGeo = new THREE.BoxGeometry(100, 3, 2);
+            
+            // North wall
+            const wallN = new THREE.Mesh(wallGeo, materials.stone);
+            wallN.position.set(0, 1, 50);
+            wallN.castShadow = true;
+            moat.add(wallN);
+
+            // South wall
+            const wallS = new THREE.Mesh(wallGeo, materials.stone);
+            wallS.position.set(0, 1, -50);
+            wallS.castShadow = true;
+            moat.add(wallS);
+
+            // East wall
+            const wallE = new THREE.Mesh(wallGeo, materials.stone);
+            wallE.rotation.y = Math.PI / 2;
+            wallE.position.set(50, 1, 0);
+            wallE.castShadow = true;
+            moat.add(wallE);
+
+            // West wall
+            const wallW = new THREE.Mesh(wallGeo, materials.stone);
+            wallW.rotation.y = Math.PI / 2;
+            wallW.position.set(-50, 1, 0);
+            wallW.castShadow = true;
+            moat.add(wallW);
+
+            scene.add(moat);
+
+            // Create koi fish
+            createKoiFish();
+
+            // Create lily pads
+            createLilyPads();
+        }
+
+        function createKoiFish() {
+            const koiColors = [0xff4500, 0xff6600, 0xffffff, 0xffd700];
+            
+            for (let i = 0; i < 12; i++) {
+                const koiGroup = new THREE.Group();
+                koiGroup.name = 'koi';
+
+                // Body
+                const bodyGeo = new THREE.CapsuleGeometry(0.4, 1.5, 4, 8);
+                const bodyMat = new THREE.MeshStandardMaterial({
+                    color: koiColors[i % koiColors.length],
+                    roughness: 0.4,
+                    metalness: 0.1
+                });
+                const body = new THREE.Mesh(bodyGeo, bodyMat);
+                body.rotation.z = Math.PI / 2;
+                koiGroup.add(body);
+
+                // Tail
+                const tailGeo = new THREE.ConeGeometry(0.5, 1, 4);
+                const tail = new THREE.Mesh(tailGeo, bodyMat);
+                tail.position.x = -1.2;
+                tail.rotation.z = -Math.PI / 2;
+                koiGroup.add(tail);
+
+                // Random position in moat
+                const angle = Math.random() * Math.PI * 2;
+                const radius = 35 + Math.random() * 10;
+                koiGroup.position.set(
+                    Math.cos(angle) * radius,
+                    -0.3,
+                    Math.sin(angle) * radius
+                );
+
+                koiGroup.userData = {
+                    angle: angle,
+                    radius: radius,
+                    speed: 0.2 + Math.random() * 0.3,
+                    phase: Math.random() * Math.PI * 2
+                };
+
+                scene.add(koiGroup);
+                koiFish.push(koiGroup);
+            }
+        }
+
+        function createLilyPads() {
+            for (let i = 0; i < 20; i++) {
+                const padGroup = new THREE.Group();
+                padGroup.name = 'lilypad';
+
+                // Pad
+                const padGeo = new THREE.CircleGeometry(0.8 + Math.random() * 0.4, 16);
+                const padMat = new THREE.MeshStandardMaterial({
+                    color: 0x228b22,
+                    roughness: 0.6,
+                    side: THREE.DoubleSide
+                });
+                const pad = new THREE.Mesh(padGeo, padMat);
+                pad.rotation.x = -Math.PI / 2;
+                padGroup.add(pad);
+
+                // Flower (some pads)
+                if (Math.random() > 0.6) {
+                    const flowerGeo = new THREE.SphereGeometry(0.2, 8, 8);
+                    const flowerMat = new THREE.MeshStandardMaterial({
+                        color: 0xffb6c1,
+                        roughness: 0.5
+                    });
+                    const flower = new THREE.Mesh(flowerGeo, flowerMat);
+                    flower.position.y = 0.2;
+                    padGroup.add(flower);
+                }
+
+                const angle = Math.random() * Math.PI * 2;
+                const radius = 30 + Math.random() * 12;
+                padGroup.position.set(
+                    Math.cos(angle) * radius,
+                    -0.2,
+                    Math.sin(angle) * radius
+                );
+
+                scene.add(padGroup);
+                lilyPads.push(padGroup);
+            }
+        }
+
+        // ============ BRIDGE ============
+        function createBridge() {
+            bridge = new THREE.Group();
+            bridge.name = 'bridge';
+
+            // Wooden planks
+            const plankGeo = new THREE.BoxGeometry(8, 0.3, 1);
+            
+            for (let i = 0; i < 10; i++) {
+                const plank = new THREE.Mesh(plankGeo, materials.wood);
+                plank.position.set(0, 0.15, i - 4.5);
+                plank.castShadow = true;
+                plank.receiveShadow = true;
+                bridge.add(plank);
+            }
+
+            // Railings
+            const railGeo = new THREE.CylinderGeometry(0.1, 0.1, 3, 8);
+            
+            for (let side = -1; side <= 1; side += 2) {
+                for (let i = 0; i < 5; i++) {
+                    const post = new THREE.Mesh(railGeo, materials.wood);
+                    post.position.set(side * 4, 1.5, i * 2.25 - 4.5);
+                    post.castShadow = true;
+                    bridge.add(post);
+                }
+
+                // Handrail
+                const handrailGeo = new THREE.CylinderGeometry(0.08, 0.08, 9, 8);
+                const handrail = new THREE.Mesh(handrailGeo, materials.wood);
+                handrail.rotation.x = Math.PI / 2;
+                handrail.position.set(side * 4, 2.5, 0);
+                bridge.add(handrail);
+            }
+
+            bridge.position.set(0, 0, 32);
+            scene.add(bridge);
+        }
+
+        // ============ TORII GATE ============
+        function createTorii() {
+            torii = new THREE.Group();
+            torii.name = 'torii';
+
+            // Main posts
+            const postGeo = new THREE.CylinderGeometry(0.8, 1, 12, 8);
+            
+            const post1 = new THREE.Mesh(postGeo, materials.toriiRed);
+            post1.position.set(-8, 6, 0);
+            post1.castShadow = true;
+            torii.add(post1);
+
+            const post2 = new THREE.Mesh(postGeo, materials.toriiRed);
+            post2.position.set(8, 6, 0);
+            post2.castShadow = true;
+            torii.add(post2);
+
+            // Top beam (kasagi)
+            const topBeamGeo = new THREE.BoxGeometry(20, 1.5, 1.5);
+            const topBeam = new THREE.Mesh(topBeamGeo, materials.toriiRed);
+            topBeam.position.y = 12;
+            topBeam.castShadow = true;
+            torii.add(topBeam);
+
+            // Secondary beam (nuki)
+            const secBeamGeo = new THREE.BoxGeometry(16, 0.8, 0.8);
+            const secBeam = new THREE.Mesh(secBeamGeo, materials.toriiRed);
+            secBeam.position.y = 10;
+            torii.add(secBeam);
+
+            // Curved top (kasagi style)
+            const curveShape = new THREE.Shape();
+            curveShape.moveTo(-10, 0);
+            curveShape.quadraticCurveTo(0, 2, 10, 0);
+            curveShape.lineTo(10, -0.5);
+            curveShape.quadraticCurveTo(0, 1.5, -10, -0.5);
+            curveShape.lineTo(-10, 0);
+
+            const curveGeo = new THREE.ExtrudeGeometry(curveShape, {
+                depth: 2,
+                bevelEnabled: false
+            });
+            curveGeo.rotateX(Math.PI / 2);
+            const curve = new THREE.Mesh(curveGeo, materials.toriiRed);
+            curve.position.set(0, 12.5, -1);
+            torii.add(curve);
+
+            torii.position.set(0, 0, 55);
+            scene.add(torii);
+        }
+
+        // ============ CHERRY TREES ============
+        function createCherryTrees() {
+            const treePositions = [];
+            
+            // Generate positions around the castle
+            for (let i = 0; i < 40; i++) {
+                const angle = (i / 40) * Math.PI * 2 + Math.random() * 0.3;
+                const radius = 45 + Math.random() * 30;
+                treePositions.push({
+                    x: Math.cos(angle) * radius,
+                    z: Math.sin(angle) * radius,
+                    scale: 0.7 + Math.random() * 0.6
+                });
+            }
+
+            treePositions.forEach((pos, index) => {
+                const tree = createCherryTree(pos.scale);
+                tree.position.set(pos.x, 0, pos.z);
+                tree.rotation.y = Math.random() * Math.PI * 2;
+                scene.add(tree);
+                trees.push(tree);
+            });
+        }
+
+        function createCherryTree(scale) {
+            const group = new THREE.Group();
+            group.name = 'cherrytree';
+
+            // Curved trunk using multiple segments
+            const trunkSegments = 5;
+            let currentY = 0;
+            
+            for (let i = 0; i < trunkSegments; i++) {
+                const segHeight = 3 * scale;
+                const segRadius = (0.4 - i * 0.05) * scale;
+                const segGeo = new THREE.CylinderGeometry(segRadius * 0.8, segRadius, segHeight, 8);
+                const seg = new THREE.Mesh(segGeo, materials.trunk);
+                seg.position.y = currentY + segHeight / 2;
+                seg.castShadow = true;
+                group.add(seg);
+
+                currentY += segHeight;
+            }
+
+            // Curved branches
+            const branchCount = 4 + Math.floor(Math.random() * 3);
+            for (let i = 0; i < branchCount; i++) {
+                const branch = createBranch(scale * 0.8);
+                const angle = (i / branchCount) * Math.PI * 2;
+                const height = currentY * 0.6 + Math.random() * currentY * 0.3;
+                branch.position.y = height;
+                branch.rotation.y = angle;
+                group.add(branch);
+            }
+
+            // Foliage clusters
+            const foliageCount = 8 + Math.floor(Math.random() * 6);
+            for (let i = 0; i < foliageCount; i++) {
+                const foliage = createFoliageCluster(scale * (0.5 + Math.random() * 0.5));
+                const angle = Math.random() * Math.PI * 2;
+                const radius = Math.random() * 4 * scale;
+                const height = currentY * 0.5 + Math.random() * currentY * 0.5;
+                foliage.position.set(
+                    Math.cos(angle) * radius,
+                    height,
+                    Math.sin(angle) * radius
+                );
+                group.add(foliage);
+            }
+
+            return group;
+        }
+
+        function createBranch(length) {
+            const group = new THREE.Group();
+
+            // Curved branch
+            const curve = new THREE.QuadraticBezierCurve3(
+                new THREE.Vector3(0, 0, 0),
+                new THREE.Vector3(length * 0.3, length * 0.4, 0),
+                new THREE.Vector3(length, length * 0.2, 0)
+            );
+
+            const tubeGeo = new THREE.TubeGeometry(curve, 8, 0.15, 8, false);
+            const branch = new THREE.Mesh(tubeGeo, materials.trunk);
+            branch.castShadow = true;
+            group.add(branch);
+
+            return group;
+        }
+
+        function createFoliageCluster(scale) {
+            const group = new THREE.Group();
+            group.name = 'foliage';
+
+            // Create cloud-like cluster using multiple spheres
+            const sphereCount = 5 + Math.floor(Math.random() * 4);
+            
+            for (let i = 0; i < sphereCount; i++) {
+                const size = (0.8 + Math.random() * 0.8) * scale;
+                const sphereGeo = new THREE.SphereGeometry(size, 8, 8);
+                const sphere = new THREE.Mesh(sphereGeo, materials.foliage);
+                sphere.position.set(
+                    (Math.random() - 0.5) * 2 * scale,
+                    (Math.random() - 0.5) * 1 * scale,
+                    (Math.random() - 0.5) * 2 * scale
+                );
+                sphere.castShadow = true;
+                group.add(sphere);
+            }
+
+            return group;
+        }
+
+        // ============ PARTICLES ============
+        function createParticles() {
+            // Create particle system based on current season
+            const season = SEASONS[currentSeason];
+            const count = season.particleCount;
+
+            const positions = new Float32Array(count * 3);
+            const velocities = new Float32Array(count * 3);
+            
+            for (let i = 0; i < count; i++) {
+                positions[i * 3] = (Math.random() - 0.5) * 150;
+                positions[i * 3 + 1] = Math.random() * 50;
+                positions[i * 3 + 2] = (Math.random() - 0.5) * 150;
+
+                velocities[i * 3] = (Math.random() - 0.5) * 0.1;
+                velocities[i * 3 + 1] = -Math.random() * 0.1 - 0.02;
+                velocities[i * 3 + 2] = (Math.random() - 0.5) * 0.1;
+            }
+
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+            const material = new THREE.PointsMaterial({
+                color: season.particle,
+                size: 0.5,
+                transparent: true,
+                opacity: 0.8,
+                sizeAttenuation: true
+            });
+
+            const particleSystem = new THREE.Points(geometry, material);
+            particleSystem.userData.velocities = velocities;
+            particleSystem.name = 'particles';
+            scene.add(particleSystem);
+            particles.push(particleSystem);
+
+            // Create fireflies for summer
+            createFireflies();
+        }
+
+        function createFireflies() {
+            const fireflyGroup = new THREE.Group();
+            fireflyGroup.name = 'fireflies';
+
+            for (let i = 0; i < 30; i++) {
+                const fireflyGeo = new THREE.SphereGeometry(0.15, 8, 8);
+                const fireflyMat = new THREE.MeshBasicMaterial({
+                    color: 0xffff00,
+                    transparent: true,
+                    opacity: 0
+                });
+                const firefly = new THREE.Mesh(fireflyGeo, fireflyMat);
+                
+                firefly.position.set(
+                    (Math.random() - 0.5) * 80,
+                    3 + Math.random() * 15,
+                    (Math.random() - 0.5) * 80
+                );
+
+                firefly.userData = {
+                    baseY: firefly.position.y,
+                    phase: Math.random() * Math.PI * 2,
+                    speed: 0.5 + Math.random() * 0.5
+                };
+
+                fireflyGroup.add(firefly);
+                fireflies.push(firefly);
+            }
+
+            scene.add(fireflyGroup);
+        }
+
+        // ============ POST-PROCESSING ============
+        function setupPostProcessing() {
+            composer = new EffectComposer(renderer);
+
+            const renderPass = new RenderPass(scene, camera);
+            composer.addPass(renderPass);
+
+            // Bloom
+            const bloomPass = new UnrealBloomPass(
+                new THREE.Vector2(window.innerWidth, window.innerHeight),
+                0.5,  // strength
+                0.4,  // radius
+                0.85  // threshold
+            );
+            composer.addPass(bloomPass);
+
+            // FXAA
+            const fxaaPass = new ShaderPass(FXAAShader);
+            fxaaPass.uniforms['resolution'].value.set(
+                1 / (window.innerWidth * CONFIG.pixelRatio),
+                1 / (window.innerHeight * CONFIG.pixelRatio)
+            );
+            composer.addPass(fxaaPass);
+        }
+
+        // ============ GEOMETRY MERGING ============
+        function mergeCastleGeometry() {
+            // This function would merge geometries by material for performance
+            // For simplicity, we'll keep the hierarchical structure
+            // In production, you'd use BufferGeometryUtils.mergeGeometries
+        }
+
+        // ============ SEASONAL TRANSITIONS ============
+        function transitionToSeason(season) {
+            if (targetSeason === season) return;
+            
+            targetSeason = season;
+            seasonTransition = 0;
+            
+            // Update button states
+            document.querySelectorAll('.btn').forEach(btn => btn.classList.remove('active'));
+            document.getElementById(`btn-${season}`).classList.add('active');
+        }
+
+        function updateSeason(delta) {
+            if (seasonTransition < 1) {
+                seasonTransition += delta * 0.5;
+                seasonTransition = Math.min(seasonTransition, 1);
+            }
+
+            const fromSeason = SEASONS[currentSeason];
+            const toSeason = SEASONS[targetSeason];
+            const t = seasonTransition;
+
+            // Interpolate colors
+            scene.fog.color.lerpColors(fromSeason.fog, toSeason.fog, t);
+            scene.fog.density = THREE.MathUtils.lerp(fromSeason.fogDensity, toSeason.fogDensity, t);
+
+            // Update materials
+            materials.water.color.lerpColors(fromSeason.water, toSeason.water, t);
+            materials.foliage.color.lerpColors(fromSeason.foliage, toSeason.foliage, t);
+            materials.trunk.color.lerpColors(fromSeason.trunk, toSeason.trunk, t);
+
+            // Update ground
+            const ground = scene.getObjectByName('ground');
+            if (ground) {
+                ground.material.color.lerpColors(fromSeason.ground, toSeason.ground, t);
+            }
+
+            // Update ambient light
+            const ambient = scene.getObjectByName('ambient');
+            if (ambient) {
+                ambient.color.lerpColors(
+                    new THREE.Color(fromSeason.ambient),
+                    new THREE.Color(toSeason.ambient),
+                    t
+                );
+                ambient.intensity = THREE.MathUtils.lerp(fromSeason.ambientIntensity, toSeason.ambientIntensity, t);
+            }
+
+            // Update sky gradient (background)
+            const skyColor = new THREE.Color().lerpColors(fromSeason.skyBottom, toSeason.skyBottom, t);
+            renderer.setClearColor(skyColor);
+
+            // Update season indicator
+            document.getElementById('season-indicator').textContent = toSeason.name;
+
+            // Update particle colors
+            const particleSystem = scene.getObjectByName('particles');
+            if (particleSystem) {
+                particleSystem.material.color.lerpColors(fromSeason.particle, toSeason.particle, t);
+                
+                // Adjust particle count
+                const targetCount = toSeason.particleCount;
+                const currentCount = particleSystem.geometry.attributes.position.count;
+                if (Math.abs(currentCount - targetCount) > 10) {
+                    // Recreate particles with new count
+                    recreateParticles(targetCount);
+                }
+            }
+
+            if (seasonTransition >= 1) {
+                currentSeason = targetSeason;
+            }
+        }
+
+        function recreateParticles(count) {
+            const season = SEASONS[currentSeason];
+            const positions = new Float32Array(count * 3);
+            const velocities = new Float32Array(count * 3);
+            
+            for (let i = 0; i < count; i++) {
+                positions[i * 3] = (Math.random() - 0.5) * 150;
+                positions[i * 3 + 1] = Math.random() * 50;
+                positions[i * 3 + 2] = (Math.random() - 0.5) * 150;
+
+                velocities[i * 3] = (Math.random() - 0.5) * 0.1;
+                velocities[i * 3 + 1] = -Math.random() * 0.1 - 0.02;
+                velocities[i * 3 + 2] = (Math.random() - 0.5) * 0.1;
+            }
+
+            const particleSystem = scene.getObjectByName('particles');
+            if (particleSystem) {
+                particleSystem.geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+                particleSystem.userData.velocities = velocities;
+            }
+        }
+
+        // ============ CINEMATIC MODE ============
+        function startCinematic() {
+            isCinematicMode = true;
+            cinematicIndex = 0;
+            cinematicStartTime = Date.now();
+            controls.enabled = false;
+            
+            document.getElementById('btn-cinema').classList.add('active');
+            updateCinematicShot();
+        }
+
+        function updateCinematicShot() {
+            const shot = CINEMATIC_SHOTS[cinematicIndex];
+            
+            // Update caption
+            const caption = document.getElementById('caption');
+            caption.textContent = shot.caption;
+            caption.classList.add('visible');
+
+            // Set camera position based on shot
+            switch (shot.name) {
+                case 'ishigaki':
+                    camera.position.set(35, 8, 35);
+                    controls.target.set(0, 3, 0);
+                    break;
+                case 'keep':
+                    camera.position.set(40, 45, 40);
+                    controls.target.set(0, 30, 0);
+                    break;
+                case 'shachihoko':
+                    camera.position.set(15, 42, 0);
+                    controls.target.set(0, 38, 0);
+                    break;
+                case 'blossoms':
+                    camera.position.set(-50, 15, -30);
+                    controls.target.set(-10, 10, -10);
+                    break;
+                case 'moat':
+                    camera.position.set(45, 8, 55);
+                    controls.target.set(0, 2, 40);
+                    break;
+                case 'wide':
+                    camera.position.set(80, 50, 80);
+                    controls.target.set(0, 15, 0);
+                    break;
+            }
+
+            camera.lookAt(controls.target);
+            controls.update();
+        }
+
+        function updateCinematic() {
+            if (!isCinematicMode) return;
+
+            const elapsed = Date.now() - cinematicStartTime;
+            const shot = CINEMATIC_SHOTS[cinematicIndex];
+            
+            // Update progress bar
+            const progress = Math.min(elapsed / shot.duration, 1);
+            document.getElementById('progress-bar').style.width = (progress * 100) + '%';
+
+            // Slow camera orbit
+            const orbitSpeed = 0.0002;
+            const angle = elapsed * orbitSpeed;
+            
+            // Subtle camera movement
+            const basePos = new THREE.Vector3();
+            switch (shot.name) {
+                case 'ishigaki':
+                    basePos.set(35, 8, 35);
+                    break;
+                case 'keep':
+                    basePos.set(40, 45, 40);
+                    break;
+                case 'shachihoko':
+                    basePos.set(15, 42, 0);
+                    break;
+                case 'blossoms':
+                    basePos.set(-50 + Math.sin(angle * 0.5) * 10, 15, -30 + Math.cos(angle * 0.5) * 10);
+                    break;
+                case 'moat':
+                    basePos.set(45, 8, 55);
+                    break;
+                case 'wide':
+                    basePos.set(80, 50, 80);
+                    break;
+            }
+            
+            camera.position.lerp(basePos, 0.02);
+            camera.lookAt(controls.target);
+
+            // Check if shot is complete
+            if (elapsed >= shot.duration) {
+                cinematicIndex++;
+                
+                if (cinematicIndex >= CINEMATIC_SHOTS.length) {
+                    endCinematic();
+                    return;
+                }
+
+                // Reset progress
+                cinematicStartTime = Date.now();
+                document.getElementById('progress-bar').style.width = '0%';
+                updateCinematicShot();
+            }
+        }
+
+        function endCinematic() {
+            isCinematicMode = false;
+            controls.enabled = true;
+            document.getElementById('caption').classList.remove('visible');
+            document.getElementById('progress-bar').style.width = '0%';
+            document.getElementById('btn-cinema').classList.remove('active');
+            
+            // Reset camera
+            camera.position.set(80, 50, 80);
+            controls.target.set(0, 15, 0);
+            controls.update();
+        }
+
+        // ============ ANIMATION ============
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const delta = clock.getDelta();
+            const time = clock.getElapsedTime();
+
+            // Update controls
+            if (!isCinematicMode) {
+                controls.update();
+            }
+
+            // Update seasonal transition
+            updateSeason(delta);
+
+            // Update particles
+            updateParticles(time, delta);
+
+            // Update koi fish
+            updateKoiFish(time, delta);
+
+            // Update lanterns (throttled to alternate frames)
+            lanternFrame++;
+            if (lanternFrame % 2 === 0) {
+                updateLanterns(time);
+            }
+
+            // Update fireflies (throttled to alternate frames)
+            if (currentSeason === 'summer') {
+                fireflyFrame++;
+                if (fireflyFrame % 2 === 0) {
+                    updateFireflies(time);
+                }
+            }
+
+            // Update cinematic
+            updateCinematic();
+
+            // Water animation
+            const water = scene.getObjectByName('water');
+            if (water) {
+                water.position.y = -0.5 + Math.sin(time * 0.5) * 0.1;
+            }
+
+            // Render
+            composer.render();
+        }
+
+        function updateParticles(time, delta) {
+            const particleSystem = scene.getObjectByName('particles');
+            if (!particleSystem) return;
+
+            const positions = particleSystem.geometry.attributes.position.array;
+            const velocities = particleSystem.userData.velocities;
+            const count = positions.length / 3;
+
+            for (let i = 0; i < count; i++) {
+                // Update position based on season
+                if (currentSeason === 'spring') {
+                    // Cherry petals flutter
+                    positions[i * 3] += Math.sin(time + i) * 0.02;
+                    positions[i * 3 + 1] -= 0.05;
+                    positions[i * 3 + 2] += Math.cos(time + i) * 0.02;
+                } else if (currentSeason === 'summer') {
+                    // Fireflies handled separately
+                    positions[i * 3] += velocities[i * 3] * 0.5;
+                    positions[i * 3 + 1] += Math.sin(time * 2 + i) * 0.01;
+                    positions[i * 3 + 2] += velocities[i * 3 + 2] * 0.5;
+                } else if (currentSeason === 'autumn') {
+                    // Leaves drift
+                    positions[i * 3] += Math.sin(time * 0.5 + i) * 0.03;
+                    positions[i * 3 + 1] -= 0.08;
+                    positions[i * 3 + 2] += Math.cos(time * 0.5 + i) * 0.03;
+                } else if (currentSeason === 'winter') {
+                    // Snowflakes fall slowly
+                    positions[i * 3] += Math.sin(time * 0.3 + i) * 0.01;
+                    positions[i * 3 + 1] -= 0.03;
+                    positions[i * 3 + 2] += Math.cos(time * 0.3 + i) * 0.01;
+                }
+
+                // Reset particles that fall below ground
+                if (positions[i * 3 + 1] < 0) {
+                    positions[i * 3] = (Math.random() - 0.5) * 150;
+                    positions[i * 3 + 1] = 50;
+                    positions[i * 3 + 2] = (Math.random() - 0.5) * 150;
+                }
+            }
+
+            particleSystem.geometry.attributes.position.needsUpdate = true;
+        }
+
+        function updateKoiFish(time, delta) {
+            koiFish.forEach(koi => {
+                const data = koi.userData;
+                data.angle += data.speed * delta;
+                
+                koi.position.x = Math.cos(data.angle) * data.radius;
+                koi.position.z = Math.sin(data.angle) * data.radius;
+                
+                // Slight vertical movement
+                koi.position.y = -0.3 + Math.sin(time * 2 + data.phase) * 0.1;
+                
+                // Face direction of movement
+                koi.rotation.y = -data.angle + Math.PI / 2;
+                
+                // Tail wiggle
+                koi.children[1].rotation.y = Math.sin(time * 10 + data.phase) * 0.3;
+            });
+        }
+
+        function updateLanterns(time) {
+            lanterns.forEach((lantern, i) => {
+                const light = lantern.children.find(c => c instanceof THREE.PointLight);
+                if (light) {
+                    // Flicker effect
+                    light.intensity = 0.4 + Math.sin(time * 10 + i * 2) * 0.15 + Math.random() * 0.1;
+                }
+            });
+        }
+
+        function updateFireflies(time) {
+            const isSummer = currentSeason === 'summer';
+            
+            fireflies.forEach(firefly => {
+                const data = firefly.userData;
+                
+                // Visibility based on season
+                firefly.material.opacity = isSummer ? 
+                    0.5 + Math.sin(time * data.speed + data.phase) * 0.5 : 
+                    0;
+                
+                if (isSummer) {
+                    // Gentle movement
+                    firefly.position.y = data.baseY + Math.sin(time * data.speed + data.phase) * 0.5;
+                    firefly.position.x += Math.sin(time * 0.5 + data.phase) * 0.01;
+                    firefly.position.z += Math.cos(time * 0.5 + data.phase) * 0.01;
+                }
+            });
+        }
+
+        // ============ EVENT LISTENERS ============
+        function setupEventListeners() {
+            // Season buttons
+            document.getElementById('btn-spring').addEventListener('click', () => transitionToSeason('spring'));
+            document.getElementById('btn-summer').addEventListener('click', () => transitionToSeason('summer'));
+            document.getElementById('btn-autumn').addEventListener('click', () => transitionToSeason('autumn'));
+            document.getElementById('btn-winter').addEventListener('click', () => transitionToSeason('winter'));
+            
+            // Cinema button
+            document.getElementById('btn-cinema').addEventListener('click', () => {
+                if (isCinematicMode) {
+                    endCinematic();
+                } else {
+                    startCinematic();
+                }
+            });
+
+            // Reset button
+            document.getElementById('btn-reset').addEventListener('click', () => {
+                if (isCinematicMode) endCinematic();
+                camera.position.set(80, 50, 80);
+                controls.target.set(0, 15, 0);
+                controls.update();
+            });
+
+            // Window resize
+            window.addEventListener('resize', onWindowResize);
+
+            // Set initial active button
+            document.getElementById('btn-spring').classList.add('active');
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            composer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // ============ START ============
+        init();
+    </script>
+</body>
+</html>
